@@ -1744,12 +1744,20 @@ function parseSms({ text, sender = '', received = null, key = '' }) {
   const amounts = findAmounts(text);
   if (!amounts.length) return /(balance|رصيد)/i.test(text) ? { ...base, status: 'skip', why: 'Balance alert only' } : { ...base, status: 'unclear', why: 'No amount found' };
   const fx = amounts.find(a => a.cur !== 'SAR'), sar = amounts.find(a => a.cur === 'SAR'), type = smsType(text);
-  let amount, oc, oa;
+  let amount, oc, oa, ownRate = false, note = '';
   if (fx && sar && sar.i > fx.i) { amount = sar.v; oc = fx.cur; oa = fx.v; }          // foreign amount followed by the bank's SAR equivalent
-  else if (fx && !sar) { oc = fx.cur; oa = fx.v; amount = oa * rateOf(oc); }
+  else if (fx && !sar) { oc = fx.cur; oa = fx.v; amount = oa * rateOf(oc); ownRate = true; }
   else amount = (sar || amounts[0]).v;
+  // Credit card SMS add fees and VAT and state a "Total due amount": that total is what you actually pay.
+  const totalAt = text.search(/total|إجمالي|الإجمالي/i);
+  const total = totalAt >= 0 && amounts.find(a => a.cur === 'SAR' && a.i > totalAt && a.i - totalAt < 45);
+  if (total && total.v > amount && total.v < amount * 1.2) {
+    note = `Includes ${money(total.v - amount, 2)} fees & VAT`;
+    amount = total.v;
+    ownRate = false;
+  }
   const merchant = smsMerchant(type, text);
-  return { ...base, status: 'ok', on: true, type, amount: round2(amount), oc, oa, merchant, date: iso(smsDate(text, received)), cat: guessCategory(type, merchant, text, amount), bank: smsBank(sender, text), flags: [] };
+  return { ...base, status: 'ok', on: true, type, amount: round2(amount), oc, oa, ownRate, note, merchant, date: iso(smsDate(text, received)), cat: guessCategory(type, merchant, text, amount), bank: smsBank(sender, text), flags: [] };
 }
 /** Split pasted or file text into messages. Blocks separated by === may start with "date / sender" lines (the older iCloud file format). */
 function splitMessages(raw) {
@@ -1810,7 +1818,7 @@ function processComments(comments) {
         continue;
       }
     }
-    const t = cleanTx({ id: 'g' + c.id, type: it.type, amount: it.amount, date: it.date, cat: it.cat, merchant: it.merchant, note: '', ts: Date.parse(c.created_at) || Date.now(), h: it.h, raw: it.raw, oc: it.oc, oa: it.oa, bank: it.bank });
+    const t = cleanTx({ id: 'g' + c.id, type: it.type, amount: it.amount, date: it.date, cat: it.cat, merchant: it.merchant, note: it.note || '', ts: Date.parse(c.created_at) || Date.now(), h: it.h, raw: it.raw, oc: it.oc, oa: it.oa, bank: it.bank });
     commit({ o: 'put', t });
     added++;
   }
@@ -1848,7 +1856,7 @@ function renderReview() {
     return `<div class="rv${it.on ? '' : ' off'}" data-k="${k}"><input type="checkbox" data-f="on" ${it.on ? 'checked' : ''} aria-label="Include">
       <div><div class="rf"><input class="inp" data-f="merchant" value="${esc(it.merchant)}" placeholder="Merchant"><select class="inp" data-f="type"><option value="expense"${it.type === 'expense' ? ' selected' : ''}>Expense</option><option value="income"${it.type === 'income' ? ' selected' : ''}>Income</option><option value="refund"${it.type === 'refund' ? ' selected' : ''}>Refund</option></select><select class="inp" data-f="cat">${categoryOptions(it.type, it.cat)}</select></div>
         <div class="meta"><span>${esc(dfmt(parse(it.date), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</span>${it.bank ? `<span>${esc(it.bank)}</span>` : ''}${it.flags.map(f => `<span class="flag">${esc(f)}</span>`).join('')}</div></div>
-      <div class="am" style="color:${it.type === 'income' ? 'var(--inc)' : it.type === 'refund' ? 'var(--ref)' : 'var(--ink)'}">${it.type === 'expense' ? '−' : '+'}${esc(money(it.amount, 2))}${it.oc ? `<small>${esc((+it.oa).toFixed(2))} ${esc(it.oc)} @ ${rateOf(it.oc)}</small>` : ''}</div>
+      <div class="am" style="color:${it.type === 'income' ? 'var(--inc)' : it.type === 'refund' ? 'var(--ref)' : 'var(--ink)'}">${it.type === 'expense' ? '−' : '+'}${esc(money(it.amount, 2))}${it.oc ? `<small>${esc((+it.oa).toFixed(2))} ${esc(it.oc)}${it.ownRate ? ` @ ${rateOf(it.oc)}` : ''}</small>` : ''}${it.note ? `<small>${esc(it.note)}</small>` : ''}</div>
       <details><summary>Original Message</summary><pre>${esc(it.raw)}</pre></details></div>`;
   }).join('');
   if (unclear.length) h += `<details class="skipl" open><summary>${unclear.length} Message${unclear.length > 1 ? 's' : ''} Orbit Couldn’t Read (Add These by Hand)</summary>${unclear.map(i => `<div>${esc(i.why)}: ${esc(i.raw)}</div>`).join('')}</details>`;
@@ -1867,7 +1875,7 @@ function loadMessages(raw) {
 }
 function applyReview() {
   const chosen = review.filter(i => i.status === 'ok' && i.on);
-  const txs = chosen.map(it => cleanTx({ id: it.q && it.h[0] === 'c' ? 'g' + it.h.slice(1) : newId(), type: it.type, amount: it.amount, date: it.date, cat: it.cat || 'Other', merchant: it.merchant, note: '', ts: Date.now(), h: it.h, raw: it.raw, oc: it.oc, oa: it.oa, bank: it.bank })).filter(Boolean);
+  const txs = chosen.map(it => cleanTx({ id: it.q && it.h[0] === 'c' ? 'g' + it.h.slice(1) : newId(), type: it.type, amount: it.amount, date: it.date, cat: it.cat || 'Other', merchant: it.merchant, note: it.note || '', ts: Date.now(), h: it.h, raw: it.raw, oc: it.oc, oa: it.oa, bank: it.bank })).filter(Boolean);
   const queued = review.filter(i => i.q).map(i => i.h), seenNow = {};
   for (const it of fileItems) seenNow[it.h] = iso(today());
   commit(...(queued.length ? [{ o: 'revdel', v: queued }] : []), ...(fileItems.length ? [{ o: 'seen', v: seenNow }] : []));
