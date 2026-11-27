@@ -507,7 +507,7 @@ tfoot td { color: var(--mut); font-weight: 600; background: none; border-top: 1p
     </ol>
     <h3 style="font-size:14px;margin:16px 0 0">On Your iPhone (Once per Bank)</h3>
     <ol class="steps" start="4">
-      <li><b>Shortcuts → Automation → + → Message.</b> Sender: the bank (AlRajhiBank, SAB, STC Bank…). If it isn’t listed, open the bank’s conversation in Messages, tap its name and add it as a contact first. Choose <i>Run Immediately</i>, turn off <i>Notify When Run</i>, tap Next → <i>New Blank Automation</i>.</li>
+      <li><b>Shortcuts → Automation → + → Message.</b> Sender: the bank (AlRajhiBank, SAB, STC Bank…). If it isn’t listed, open the bank’s conversation in Messages, tap its name and add it as a contact first. Tap back to the automation screen. Below the sender, switch <i>Run After Confirmation</i> to <i>Run Immediately</i> (turn off <i>Notify When Run</i> if it appears), then tap <i>Next</i> at the top right → <i>Create New Shortcut</i> (older iOS: <i>New Blank Automation</i>).</li>
       <li><b>Add “Get Contents of URL”.</b> URL: <code class="ghUrl">Connect GitHub first to see it</code>. Tap ▸ to expand it:
         <br>Method: <code>POST</code>
         <br>Headers: <code>Authorization</code> = <code>Bearer</code> + space + your token, and <code>Accept</code> = <code>application/vnd.github+json</code>
@@ -1670,10 +1670,12 @@ function smsType(text) {
   if (/(incoming|received|credited|credit transfer|deposit|cash ?back|واردة|وارد|إيداع|ايداع|استلام|اضافة|إضافة|تحويل لحسابك)/i.test(text) && !/(outgoing|صادرة|صادر|debited|خصم)/i.test(text)) return 'income';
   return 'expense';
 }
-const BANK_PATTERNS = [[/rajhi|الراجحي/, 'Al Rajhi'], [/\bsab\b|ساب|alawwal/, 'SAB'], [/stc ?bank|stc ?pay|اس تي سي/, 'STC Bank'], [/\bsnb\b|alahli|الأهلي|الاهلي/, 'SNB'], [/riyad|الرياض/, 'Riyad Bank'], [/alinma|الإنماء|الانماء/, 'Alinma'], [/albilad|البلاد/, 'Bank Albilad'], [/\bd360\b/, 'D360'], [/\bbsf\b|fransi|الفرنسي/, 'BSF'], [/\banb\b|العربي الوطني/, 'ANB'], [/jazira|الجزيرة/, 'Bank AlJazira'], [/\bsaib\b|الاستثمار/, 'SAIB'], [/tiqmo/, 'tiqmo'], [/urpay/, 'urpay']];
+const BANK_PATTERNS = [[/rajhi|الراجحي/, 'Al Rajhi'], [/\bsab\b|ساب|alawwal/, 'SAB'], [/stc ?bank|stc ?pay|اس تي سي/, 'STC Bank'], [/\bsnb\b|alahli|الأهلي|الاهلي/, 'SNB'], [/riyad ?bank|riyadbank|بنك الرياض/, 'Riyad Bank'], [/alinma|الإنماء|الانماء/, 'Alinma'], [/albilad|البلاد/, 'Bank Albilad'], [/\bd360\b/, 'D360'], [/\bbsf\b|fransi|الفرنسي/, 'BSF'], [/\banb\b|العربي الوطني/, 'ANB'], [/jazira|الجزيرة/, 'Bank AlJazira'], [/\bsaib\b|الاستثمار/, 'SAIB'], [/tiqmo/, 'tiqmo'], [/urpay/, 'urpay']];
 function smsBank(sender, text) {
-  const x = (sender + ' ' + text).toLowerCase();
-  for (const [re, name] of BANK_PATTERNS) if (re.test(x)) return name;
+  for (const x of [sender.toLowerCase(), text.toLowerCase()]) {   // the sender is the most reliable clue; city names in the text (e.g. "RIYADH") are not
+    if (!x) continue;
+    for (const [re, name] of BANK_PATTERNS) if (re.test(x)) return name;
+  }
   return sender.trim().slice(0, 30);
 }
 const MERCHANT_CATS = [
@@ -1689,10 +1691,17 @@ const MERCHANT_CATS = [
   [/rent|إيجار|ايجار|ejar/i, 'Housing'],
   [/school|مدرسة|university|جامعة|course|udemy|coursera/i, 'Education'],
 ];
-function guessCategory(type, merchant, text) {
+const COMPANY_RE = /\b(limited|ltd|llc|l\.l\.c|company|co\.|corp|corporation|inc|group|holding)\b|شركة|مؤسسة|مجموعة/i;
+/** An incoming payment looks like salary if it says so, matches your salary breakdown, or is a large payment from a company. */
+function looksLikeSalary(text, merchant, amount) {
+  if (/salary|راتب|payroll|wages|أجور/i.test(text)) return true;
+  if (amount > 0 && salaryList().some(e => Math.abs(amount - salaryTotal(e)) <= salaryTotal(e) * 0.25)) return true;
+  return amount >= 3000 && COMPANY_RE.test(merchant);
+}
+function guessCategory(type, merchant, text, amount = 0) {
   const m = merchant.toLowerCase();
   if (m) { const prev = realList().find(t => t.merchant.toLowerCase() === m && (t.type === 'income') === (type === 'income')); if (prev) return prev.cat; }   // learn from your own past choices
-  if (type === 'income') return /salary|راتب|payroll/i.test(text) ? 'Salary' : XFER_RE.test(text) ? 'Transfers In' : 'Other Income';
+  if (type === 'income') return looksLikeSalary(text, merchant, amount) ? 'Salary' : XFER_RE.test(text) ? 'Transfers In' : 'Other Income';
   if (/atm|صراف|سحب نقدي|cash withdrawal/i.test(text)) return 'Cash';
   for (const [re, c] of MERCHANT_CATS) if (re.test(merchant)) return c;
   if (XFER_RE.test(text)) return 'Transfers';
@@ -1740,7 +1749,7 @@ function parseSms({ text, sender = '', received = null, key = '' }) {
   else if (fx && !sar) { oc = fx.cur; oa = fx.v; amount = oa * rateOf(oc); }
   else amount = (sar || amounts[0]).v;
   const merchant = smsMerchant(type, text);
-  return { ...base, status: 'ok', on: true, type, amount: round2(amount), oc, oa, merchant, date: iso(smsDate(text, received)), cat: guessCategory(type, merchant, text), bank: smsBank(sender, text), flags: [] };
+  return { ...base, status: 'ok', on: true, type, amount: round2(amount), oc, oa, merchant, date: iso(smsDate(text, received)), cat: guessCategory(type, merchant, text, amount), bank: smsBank(sender, text), flags: [] };
 }
 /** Split pasted or file text into messages. Blocks separated by === may start with "date / sender" lines (the older iCloud file format). */
 function splitMessages(raw) {
@@ -2047,7 +2056,7 @@ function bindEvents() {
     const row = e.target.closest('[data-k]'); if (!row) return;
     const it = review[+row.dataset.k], f = e.target.dataset.f;
     if (f === 'on') it.on = e.target.checked;
-    else if (f === 'type') { it.type = e.target.value; it.cat = guessCategory(it.type, it.merchant, it.raw); }
+    else if (f === 'type') { it.type = e.target.value; it.cat = guessCategory(it.type, it.merchant, it.raw, it.amount); }
     else it[f] = e.target.value.trim();
     renderReview();
   });
