@@ -275,11 +275,13 @@ tfoot td { color: var(--mut); font-weight: 600; background: none; border-top: 1p
 .row2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px }
 .amt2 { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(0,1fr); gap: 12px }
 .big { min-height: 56px; font-weight: 600; font-size: 28px; letter-spacing: -.03em }
-.ttype { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; margin-bottom: 16px; padding: 3px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.03) }
+.ttype { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; margin-bottom: 16px; padding: 3px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.03) }
 .ttype button { min-height: 38px; border: 0; border-radius: 9px; background: none; color: var(--mut); font-weight: 500 }
 .ttype button[aria-pressed=true][data-t=expense] { background: #fb71851f; color: var(--exp) }
 .ttype button[aria-pressed=true][data-t=income] { background: #34d3991f; color: var(--inc) }
 .ttype button[aria-pressed=true][data-t=refund] { background: #fbbf241f; color: var(--ref) }
+.ttype button[aria-pressed=true][data-t=transfer] { background: rgba(255,255,255,.1); color: var(--ink) }
+.tag.xf { background: rgba(255,255,255,.08); color: var(--mut) }
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; margin-top: 8px }
 .acts.start { justify-content: flex-start }
 .err { min-height: 18px; color: var(--exp); font-size: 13px }
@@ -405,7 +407,7 @@ tfoot td { color: var(--mut); font-weight: 600; background: none; border-top: 1p
   <section class="card sect" data-sec="tx" id="txCard">
     <div class="ch"><h2 id="txT">Transactions</h2>
       <div class="toolbar"><input class="inp" id="q" type="search" placeholder="Search" aria-label="Search transactions">
-        <select class="inp" id="fT" aria-label="Type"><option value="all">All Types</option><option value="expense">Expenses</option><option value="income">Income</option><option value="refund">Refunds</option></select>
+        <select class="inp" id="fT" aria-label="Type"><option value="all">All Types</option><option value="expense">Expenses</option><option value="income">Income</option><option value="refund">Refunds</option><option value="transfer">Transfers</option></select>
         <select class="inp" id="fC" aria-label="Category"></select>
         <label class="tog"><input type="checkbox" id="fAll">All Time</label>
         <button class="btn" id="fReset">Reset Filters</button>
@@ -430,7 +432,8 @@ tfoot td { color: var(--mut); font-weight: 600; background: none; border-top: 1p
 <!-- ================= Transaction Modal ================= -->
 <div class="ov" id="txM" hidden><div class="mod" role="dialog" aria-modal="true" aria-labelledby="txMT">
   <h2 id="txMT">Add Transaction</h2>
-  <div class="ttype" id="tType"><button data-t="expense">Expense</button><button data-t="income">Income</button><button data-t="refund">Refund</button></div>
+  <div class="ttype" id="tType"><button data-t="expense">Expense</button><button data-t="income">Income</button><button data-t="refund">Refund</button><button data-t="transfer">Transfer</button></div>
+  <p class="cm" id="xfHint" hidden style="margin:-8px 0 14px">Transfers (credit card payments, moving money between your accounts) are kept for your records but never counted as spending or income.</p>
   <div class="amt2"><label class="fl"><span>Amount</span><input class="inp big" id="fAmt" inputmode="decimal" autocomplete="off" placeholder="0.00"></label><label class="fl"><span>Currency</span><select class="inp big" id="fCur" style="font-size:18px"></select></label></div>
   <div class="cm" id="fConv" style="margin:-8px 0 12px"></div>
   <div class="row2"><label class="fl"><span>Date</span><input class="inp" id="fDate" type="date"></label><label class="fl"><span>Category</span><select class="inp" id="fCat"></select></label></div>
@@ -510,7 +513,8 @@ tfoot td { color: var(--mut); font-weight: 600; background: none; border-top: 1p
         <br>Method: <code>POST</code>
         <br>Headers: <code>Authorization</code> = <code>Bearer</code> + space + your token, and <code>Accept</code> = <code>application/vnd.github+json</code>
         <br>Request Body: <i>JSON</i> → add a <i>Text</i> field named <code>body</code>. As its value type <code>[</code>, insert the <i>Shortcut Input</i> variable and tap it to pick <i>Sender</i>, type <code>]</code>, start a new line, then insert <i>Shortcut Input</i> again and pick <i>Content</i>.</li>
-      <li><b>Duplicate the automation for each bank</b> and change only the sender.</li>
+      <li><b>Keep verification codes on your phone.</b> Above “Get Contents of URL”, add <i>Match Text</i>: text = <i>Shortcut Input → Content</i>, pattern <code>(?i)otp|verification|passcode|code|رمز|كلمة المرور|لا تشارك</code>. Then add <i>If</i> → <i>Matches</i> <i>has any value</i>, put <i>Stop This Shortcut</i> inside it, and keep “Get Contents of URL” below <i>End If</i>. Codes then never leave your iPhone; Orbit also deletes any that slip through.</li>
+      <li><b>More banks:</b> add each bank as another sender in the same automation (or duplicate it).</li>
       <li><b>Add Orbit to your Home Screen:</b> open it in Safari → Share → Add to Home Screen. It opens full-screen like an app and checks for new SMS every time you open it.</li>
     </ol>
     <div class="acts start"><button class="btn" data-copy="url">Copy URL</button><button class="btn" data-copy="auth">Copy Authorization Value</button><button class="btn" data-copy="application/vnd.github+json">Copy Accept Value</button></div>
@@ -592,7 +596,12 @@ const EXP = [['Groceries', '#60a5fa'], ['Dining', '#fb923c'], ['Transport', '#fa
 const INC = [['Salary', '#34d399'], ['Freelance', '#22d3ee'], ['Investments', '#93c5fd'], ['Dividends', '#a3e635'], ['Cashback', '#f9a8d4'], ['Transfers In', '#94a3b8'], ['Other Income', '#a1a1b5']];
 /** Category names used by earlier versions → current names. */
 const CAT_RENAME = { 'Bills & utilities': 'Bills & Utilities', 'Other income': 'Other Income', 'Transfers in': 'Transfers In' };
-const COLORS = Object.fromEntries([...EXP, ...INC]);
+/** Money moved between your own accounts: recorded, but never counted as spending or income. */
+const XFR = [['Card Payment', '#94a3b8'], ['Own Transfer', '#a1a1aa'], ['Savings', '#67e8f9'], ['Investing', '#bef264']];
+const COLORS = Object.fromEntries([...EXP, ...INC, ...XFR]);
+const TYPES = ['expense', 'income', 'refund', 'transfer'];
+const typeGroup = type => (type === 'income' ? 'income' : type === 'transfer' ? 'transfer' : 'spend');   // refunds share expense categories
+const catsFor = type => (type === 'income' ? INC : type === 'transfer' ? XFR : EXP).map(c => c[0]);
 const catColor = c => COLORS[c] || `hsl(${[...String(c)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 360} 75% 70%)`;
 const RATES0 = { USD: 3.75, EUR: 4.20, GBP: 4.99, AED: 1.021, QAR: 1.03, KWD: 12.14, BHD: 9.947, OMR: 9.74, JOD: 5.289, EGP: 0.075, TRY: 0.0785, INR: 0.0395, PKR: 0.0134, BDT: 0.0306, PHP: 0.0617, JPY: 0.0237, CNY: 0.528, CHF: 4.69, CAD: 2.705, AUD: 2.58, SGD: 2.92, MYR: 0.913, THB: 0.115, IDR: 0.000227, MAD: 0.403 };
 const KCOL = ['#a78bfa', '#60a5fa', '#34d399', '#fbbf24', '#fb7185', '#f472b6'];
@@ -630,7 +639,7 @@ function cleanTx(t, id) {
   if (!(amount > 0) || !isIsoDate(date)) return null;
   const cat = String(t.cat || 'Other').slice(0, 40);
   const o = {
-    id: String(t.id || id), type: ['income', 'refund'].includes(t.type) ? t.type : 'expense', amount, date,
+    id: String(t.id || id), type: TYPES.includes(t.type) ? t.type : 'expense', amount, date,
     cat: CAT_RENAME[cat] || cat, merchant: String(t.merchant || '').slice(0, 80), note: String(t.note || '').slice(0, 200), ts: Number(t.ts) || 0,
   };
   if (/^[A-Z]{3}$/.test(t.oc || '') && t.oc !== 'SAR' && +t.oa > 0) { o.oc = t.oc; o.oa = +t.oa; }
@@ -709,7 +718,7 @@ function stats(s, e) {
   for (const t of TX) {
     if (t.date < a || t.date > b) continue;
     n++;
-    if (t.type === 'income') inc += t.amount; else if (t.type === 'refund') rf += t.amount; else sp += t.amount;
+    if (t.type === 'income') inc += t.amount; else if (t.type === 'refund') rf += t.amount; else if (t.type === 'expense') sp += t.amount;   // transfers don't count
   }
   return { inc, sp, rf, ns: sp - rf, net: inc - sp + rf, n };
 }
@@ -717,7 +726,7 @@ const inRange = (t, s, e) => t.date >= iso(s) && t.date <= iso(e);
 function catTotals(s, e) {
   const m = {};
   for (const t of TX) {
-    if (t.type === 'income' || !inRange(t, s, e)) continue;
+    if ((t.type !== 'expense' && t.type !== 'refund') || !inRange(t, s, e)) continue;
     m[t.cat] = (m[t.cat] || 0) + (t.type === 'refund' ? -t.amount : t.amount);
   }
   return m;
@@ -1104,7 +1113,7 @@ function renderKpis() {
 /* ---------- Charts ---------- */
 let hover = null;
 function niceMax(v) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
-function dayNet() { const m = {}; for (const t of TX) { if (t.type === 'income') continue; m[t.date] = (m[t.date] || 0) + (t.type === 'refund' ? -t.amount : t.amount); } return m; }
+function dayNet() { const m = {}; for (const t of TX) { if (t.type !== 'expense' && t.type !== 'refund') continue; m[t.date] = (m[t.date] || 0) + (t.type === 'refund' ? -t.amount : t.amount); } return m; }
 function gridLines(W, pl, pr, y, max) {
   let g = '';
   for (let i = 0; i <= 4; i++) { const v = max * i / 4, yy = y(v); g += `<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}" stroke="#ffffff${i ? '0a' : '1f'}"/><text x="${pl - 10}" y="${yy + 4}" text-anchor="end" fill="#5b5b72" font-size="11">${esc(cmp(v))}</text>`; }
@@ -1273,7 +1282,8 @@ function renderMonths() {
 /* ---------- Transactions ---------- */
 let shown = [];
 const filtersActive = () => filt.q || filt.type !== 'all' || filt.cat !== 'all' || filt.all || sel.size;
-const signedAmount = t => (t.type === 'expense' ? -t.amount : t.amount);
+const signedAmount = t => (t.type === 'expense' ? -t.amount : t.type === 'transfer' ? 0 : t.amount);
+const AMOUNT_STYLE = { expense: ['var(--ink)', '−'], income: ['var(--inc)', '+'], refund: ['var(--ref)', '+'], transfer: ['var(--mut)', '⇄ '] };
 function renderTx() {
   const P = PI;
   let arr = filt.all ? TX : TX.filter(t => inRange(t, P.s, P.e));
@@ -1300,10 +1310,10 @@ function renderTx() {
     const net = ts.reduce((a, t) => a + signedAmount(t), 0);
     h += `<div class="dh"><span>${esc(dfmt(parse(d), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</span><span>${net > 0 ? '+' : ''}${esc(money(net, 2))}</span></div>`;
     h += ts.map(t => {
-      const color = t.type === 'income' ? 'var(--inc)' : t.type === 'refund' ? 'var(--ref)' : 'var(--ink)', on = sel.has(t.id), name = t.merchant || t.cat;
+      const [color, sign] = AMOUNT_STYLE[t.type], on = sel.has(t.id), name = t.merchant || t.cat;
       return `<div class="tx${on ? ' sel' : ''}" data-id="${esc(t.id)}"><input type="checkbox" data-ck ${on ? 'checked' : ''} aria-label="Select ${esc(name)}">
-        <button class="tm" data-act="edit"><span class="ic" style="background:${catColor(t.cat)}">${esc(name.trim().charAt(0).toUpperCase())}</span><div><b>${esc(name)}${t.type === 'refund' ? '<span class="tag">Refund</span>' : ''}</b><small>${esc(t.cat)}${t.bank ? ' · ' + esc(t.bank) : ''}${t.note ? ' · ' + esc(t.note) : ''}</small></div></button>
-        <span class="amt" style="color:${color}">${t.type === 'expense' ? '−' : '+'}${esc(money(t.amount, 2))}${t.oc ? `<small>${esc(t.oa.toFixed(2))} ${esc(t.oc)}</small>` : ''}</span>
+        <button class="tm" data-act="edit"><span class="ic" style="background:${catColor(t.cat)}">${esc(name.trim().charAt(0).toUpperCase())}</span><div><b>${esc(name)}${t.type === 'refund' ? '<span class="tag">Refund</span>' : t.type === 'transfer' ? '<span class="tag xf">Transfer</span>' : ''}</b><small>${esc(t.cat)}${t.bank ? ' · ' + esc(t.bank) : ''}${t.note ? ' · ' + esc(t.note) : ''}</small></div></button>
+        <span class="amt" style="color:${color}">${sign}${esc(money(t.amount, 2))}${t.oc ? `<small>${esc(t.oa.toFixed(2))} ${esc(t.oc)}</small>` : ''}</span>
         <div class="ra"><button data-act="edit" aria-label="Edit"><svg><use href="#i-edit"/></svg></button><button class="del" data-act="del" aria-label="Delete"><svg><use href="#i-del"/></svg></button></div></div>`;
     }).join('');
   }
@@ -1406,8 +1416,8 @@ const demoBlock = () => toast('That’s sample data. Add your own transaction an
    ===================================================================== */
 let editing = null, txType = 'expense';
 function fillCats(selected) {
-  const base = (txType === 'income' ? INC : EXP).map(c => c[0]);
-  const custom = [...new Set(TX.filter(t => (t.type === 'income') === (txType === 'income')).map(t => t.cat))].filter(c => !base.includes(c));
+  const base = catsFor(txType);
+  const custom = [...new Set(TX.filter(t => typeGroup(t.type) === typeGroup(txType)).map(t => t.cat))].filter(c => !base.includes(c));
   const all = [...base, ...custom];
   if (!all.includes(selected)) selected = all[0];
   $('#fCat').innerHTML = all.map(c => `<option${c === selected ? ' selected' : ''}>${esc(c)}</option>`).join('') + '<option value="__new">+ New Category…</option>';
@@ -1417,6 +1427,7 @@ function setType(t) {
   const prev = $('#fCat').value;
   txType = t;
   $$('#tType button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t));
+  $('#xfHint').hidden = t !== 'transfer';
   fillCats(prev);
   updateBasicField();
 }
@@ -1438,6 +1449,7 @@ function openTx(t, duplicate) {
   $('#txMT').textContent = editing ? 'Edit Transaction' : 'Add Transaction';
   txType = t ? t.type : 'expense';
   $$('#tType button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === txType));
+  $('#xfHint').hidden = txType !== 'transfer';
   fillCats(t ? t.cat : 'Groceries');
   $('#fCur').innerHTML = ['SAR', ...Object.keys(RATES0)].map(c => `<option${c === (t && t.oc || 'SAR') ? ' selected' : ''}>${c}</option>`).join('');
   $('#fAmt').value = t ? (t.oc ? t.oa : t.amount) : '';
@@ -1538,7 +1550,7 @@ function openSettings() {
   salaryDraft = structuredClone(s.salary);
   if (!salaryDraft.length) salaryDraft = [blankBreakdown()];
   renderSalary();
-  const cats = [...new Set([...EXP.map(c => c[0]), ...realList().filter(t => t.type !== 'income').map(t => t.cat)])];
+  const cats = [...new Set([...EXP.map(c => c[0]), ...realList().filter(t => typeGroup(t.type) === 'spend').map(t => t.cat)])];
   $('#sBud').innerHTML = cats.map(c => `<label><span class="dot" style="background:${catColor(c)}"></span><span>${esc(c)}</span><input class="inp" inputmode="decimal" data-b="${esc(c)}" value="${s.budgets[c] || ''}" placeholder="–"></label>`).join('');
   $('#sRates').innerHTML = Object.keys(RATES0).map(c => `<label><span>1 ${c} =</span><input class="inp" inputmode="decimal" data-r="${c}" value="${rateOf(c)}"><span style="flex:none">SAR</span></label>`).join('');
   $('#sCsv').hidden = true;
@@ -1597,9 +1609,9 @@ function importCSV(text) {
     const d = looseDate(r[iD] || ''), a = amountOf(r);
     if (!d || isNaN(d) || !a) { skipped++; continue; }
     const tv = iT >= 0 ? (r[iT] || '').toLowerCase() : '';
-    const type = /inc|credit|deposit/.test(tv) ? 'income' : /ref|return/.test(tv) ? 'refund' : tv ? 'expense' : a < 0 ? 'expense' : hasNegative ? 'income' : 'expense';
+    const type = /transfer/.test(tv) ? 'transfer' : /inc|credit|deposit/.test(tv) ? 'income' : /ref|return/.test(tv) ? 'refund' : tv ? 'expense' : a < 0 ? 'expense' : hasNegative ? 'income' : 'expense';
     const cur = (iCur >= 0 && currencyCode(r[iCur] || '')) || 'SAR';
-    const t = { id: newId(), type, amount: round2(Math.abs(a) * (rateOf(cur) || 1)), date: iso(d), cat: (iC >= 0 && r[iC].trim()) || (type === 'income' ? 'Other Income' : 'Other'), merchant: iM >= 0 ? r[iM].trim().slice(0, 80) : '', note: iN >= 0 ? r[iN].trim().slice(0, 200) : '', ts: Date.now() };
+    const t = { id: newId(), type, amount: round2(Math.abs(a) * (rateOf(cur) || 1)), date: iso(d), cat: (iC >= 0 && r[iC].trim()) || ({ income: 'Other Income', transfer: 'Own Transfer' }[type] || 'Other'), merchant: iM >= 0 ? r[iM].trim().slice(0, 80) : '', note: iN >= 0 ? r[iN].trim().slice(0, 200) : '', ts: Date.now() };
     if (cur !== 'SAR') { t.oc = cur; t.oa = Math.abs(a); }
     if (iB >= 0 && r[iB].trim()) t.bank = r[iB].trim().slice(0, 40);
     out.push(cleanTx(t));
@@ -1667,11 +1679,15 @@ function findAmounts(text) {
   }
   return out.sort((a, b) => a.i - b.i);
 }
-const SKIP_RE = /(otp|one[- ]time|verification code|passcode|رمز التحقق|رمز التفعيل|كلمة المرور المؤقتة|لا تشارك|do not share|declined|rejected|مرفوضة|رفض|insufficient|غير كاف|failed|فشل|لم تتم)/i;
+const SECRET_RE = /(otp|one[- ]time|verification|passcode|activation code|security code|رمز التحقق|رمز التفعيل|رمز الدخول|رمز سري|كلمة المرور|لا تشارك|لاتشارك|do not share|don't share)/i;
+const DECLINED_RE = /(declined|rejected|مرفوضة|رفض|insufficient|غير كاف|failed|فشل|لم تتم)/i;
+/** Paying off a credit card (from either side): money moving between your own accounts, not new spending. */
+const CARD_PAY_RE = /(credit ?card|card bill|بطاقة ائتمان|البطاقة الائتمانية|بطاقتك الائتمانية|بطاقة الائتمان)[^\n]{0,50}(payment|repayment|paid|سداد|تسديد|دفعة)|(payment|repayment|سداد|تسديد|دفعة)[^\n]{0,50}(credit ?card|card bill|بطاقة ائتمان|البطاقة الائتمانية|بطاقتك الائتمانية|بطاقة الائتمان)/i;
 const XFER_RE = /(transfer|حوالة|تحويل)/i;
 const CASHBACK_RE = /cash ?back|كاش ?باك|استرداد نقدي|مكافأة نقدية/i;
 const DIVIDEND_RE = /\bDIV\b|dividend|توزيع(?:ات)? (?:ال)?أرباح|أرباح نقدية|ارباح نقدية/i;
 function smsType(text) {
+  if (CARD_PAY_RE.test(text)) return 'transfer';
   if (CASHBACK_RE.test(text) || DIVIDEND_RE.test(text)) return 'income';   // checked first: Arabic cashback wording also contains the word for refund
   if (/(refund|reversal|reversed|returned|chargeback|استرداد|مسترد|استرجاع|عكس|إلغاء عملية)/i.test(text)) return 'refund';
   if (/(salary|راتب|payroll)/i.test(text)) return 'income';
@@ -1708,7 +1724,8 @@ function looksLikeSalary(text, merchant, amount) {
 }
 function guessCategory(type, merchant, text, amount = 0) {
   const m = merchant.toLowerCase();
-  if (m) { const prev = realList().find(t => t.merchant.toLowerCase() === m && (t.type === 'income') === (type === 'income')); if (prev) return prev.cat; }   // learn from your own past choices
+  if (m) { const prev = realList().find(t => t.merchant.toLowerCase() === m && typeGroup(t.type) === typeGroup(type)); if (prev) return prev.cat; }   // learn from your own past choices
+  if (type === 'transfer') return CARD_PAY_RE.test(text) ? 'Card Payment' : 'Own Transfer';
   if (type === 'income' && CASHBACK_RE.test(text)) return 'Cashback';
   if (type === 'income' && DIVIDEND_RE.test(text)) return 'Dividends';
   if (type === 'income') return looksLikeSalary(text, merchant, amount) ? 'Salary' : XFER_RE.test(text) ? 'Transfers In' : 'Other Income';
@@ -1731,6 +1748,7 @@ function dividendCompany(text) {
   return name.slice(0, 60) || 'Dividend';
 }
 function smsMerchant(type, text) {
+  if (CARD_PAY_RE.test(text)) return 'Credit Card Payment';
   if (DIVIDEND_RE.test(text)) return dividendCompany(text);
   const labels = type === 'income' ? ['من', 'from', 'المرسل', 'sender', 'by'] : ['لدى', 'عند', 'at', 'merchant', 'التاجر', 'المتجر', 'إلى', 'الى', 'to', 'beneficiary', 'المستفيد', 'in'];
   const unusable = v => !v || v.length < 2 || /^[\d*\sx#\-:.]+$/i.test(v) || /^(\*|x)\d+/i.test(v) || /^sa\d{10,}/i.test(v) || /^(card|بطاقة|account|حساب)\b/i.test(v);
@@ -1764,7 +1782,8 @@ function smsDate(text, received) {
 /** Read one message → { status: 'ok' | 'skip' | 'unclear', ...transaction fields }. */
 function parseSms({ text, sender = '', received = null, key = '' }) {
   const base = { h: hashText(sender + '|' + text + '|' + key), raw: text, sender, recv: received ? iso(received) : '' };
-  if (SKIP_RE.test(text)) return { ...base, status: 'skip', why: 'OTP, declined or failed' };
+  if (SECRET_RE.test(text)) return { ...base, raw: '', status: 'skip', secret: true, why: 'Verification code (not stored)' };   // never keep codes, not even in the review list
+  if (DECLINED_RE.test(text)) return { ...base, status: 'skip', why: 'Declined or failed' };
   const amounts = findAmounts(text);
   if (!amounts.length) return /(balance|رصيد)/i.test(text) ? { ...base, status: 'skip', why: 'Balance alert only' } : { ...base, status: 'unclear', why: 'No amount found' };
   const fx = amounts.find(a => a.cur !== 'SAR'), sar = amounts.find(a => a.cur === 'SAR'), type = smsType(text);
@@ -1804,7 +1823,7 @@ function flagItems(items) {
   for (const a of ok) for (const b of ok) {
     if (a.type !== 'expense' || b.type !== 'income') continue;
     if (Math.abs(a.amount - b.amount) < 0.01 && Math.abs(diff(parse(a.date), parse(b.date))) <= 2 && a.bank !== b.bank && XFER_RE.test(a.raw + b.raw)) {
-      for (const x of [a, b]) if (!x.flags.includes(OWN_XFER)) { x.flags.push(OWN_XFER); x.on = false; }
+      for (const x of [a, b]) if (!x.flags.includes(OWN_XFER)) { x.flags.push(OWN_XFER); Object.assign(x, { type: 'transfer', cat: 'Own Transfer', on: true }); }
     }
   }
 }
@@ -1812,10 +1831,10 @@ function flagItems(items) {
 /* =====================================================================
    14. Bank SMS: Live Inbox (GitHub)
    ===================================================================== */
-const reviewItemFromTx = t => ({ h: t.h, raw: t.raw || '', sender: '', recv: t.date, status: 'ok', on: false, type: t.type, amount: t.amount, oc: t.oc, oa: t.oa, merchant: t.merchant, date: t.date, cat: t.cat, bank: t.bank, flags: [OWN_XFER] });
+const reviewItemFromTx = t => ({ h: t.h, raw: t.raw || '', sender: '', recv: t.date, status: 'ok', on: true, type: 'transfer', cat: 'Own Transfer', amount: t.amount, oc: t.oc, oa: t.oa, merchant: t.merchant, date: t.date, bank: t.bank, flags: [OWN_XFER] });
 function processComments(comments) {
   let added = 0;
-  const toReview = [], seenNow = {};
+  const toReview = [], seenNow = {}, secretIds = [];
   let cursor = ledger.cursor;
   for (const c of comments) {
     let text = normalizeDigits(c.body || '').trim(), sender = '';
@@ -1826,6 +1845,7 @@ function processComments(comments) {
     it.h = 'c' + c.id;
     seenNow[it.h] = iso(today());
     if (c.created_at > cursor) cursor = c.created_at;
+    if (it.secret) secretIds.push(c.id);
     if (it.status === 'skip' || ledger.txns['g' + c.id]) continue;
     if (it.status !== 'ok') { toReview.push(it); continue; }
     const real = realList();
@@ -1833,12 +1853,12 @@ function processComments(comments) {
       toReview.push({ ...it, flags: [DUP_FLAG], on: false });
       continue;
     }
-    if (it.type !== 'refund' && (XFER_RE.test(it.raw) || /^Transfers/.test(it.cat))) {
+    if ((it.type === 'expense' || it.type === 'income') && (XFER_RE.test(it.raw) || /^Transfers/.test(it.cat))) {
       const want = it.type === 'expense' ? 'income' : 'expense';
       const pair = real.find(t => t.type === want && t.h && t.h[0] === 'c' && /^Transfers/.test(t.cat) && Math.abs(t.amount - it.amount) < 0.01 && Math.abs(diff(parse(t.date), parse(it.date))) <= 2 && (t.bank || '') !== (it.bank || ''));
       if (pair) {   // the other half was already added: hold both back instead of counting money twice
         commit({ o: 'del', id: pair.id });
-        toReview.push({ ...it, flags: [OWN_XFER], on: false }, reviewItemFromTx(pair));
+        toReview.push({ ...it, type: 'transfer', cat: 'Own Transfer', flags: [OWN_XFER], on: true }, reviewItemFromTx(pair));
         continue;
       }
     }
@@ -1847,6 +1867,7 @@ function processComments(comments) {
     added++;
   }
   if (added) demoHidden = true;
+  for (const id of secretIds) ghApi(`/issues/comments/${id}`, { method: 'DELETE' }).catch(() => { /* retried on a later check if it fails */ });   // remove verification codes from GitHub
   commit({ o: 'seen', v: seenNow }, { o: 'cursor', v: cursor }, ...(toReview.length ? [{ o: 'revadd', v: toReview }] : []));
   updateBadge();
   render();
@@ -1862,10 +1883,10 @@ function processComments(comments) {
    ===================================================================== */
 let review = [], fileItems = [], fileSeenCount = 0;
 function syncReview() {
-  review = [...ledger.review.map(x => ({ ...x, q: true, flags: x.flags || [], on: x.status === 'ok' && x.on !== false && !(x.flags || []).length })), ...fileItems];
+  review = [...ledger.review.map(x => ({ ...x, q: true, flags: x.flags || [], on: x.status === 'ok' && x.on !== false })), ...fileItems];
   renderReview();
 }
-const categoryOptions = (type, selected) => { const base = (type === 'income' ? INC : EXP).map(c => c[0]); if (selected && !base.includes(selected)) base.push(selected); return base.map(c => `<option${c === selected ? ' selected' : ''}>${esc(c)}</option>`).join(''); };
+const categoryOptions = (type, selected) => { const base = catsFor(type); if (selected && !base.includes(selected)) base.push(selected); return base.map(c => `<option${c === selected ? ' selected' : ''}>${esc(c)}</option>`).join(''); };
 function renderReview() {
   const ok = review.filter(i => i.status === 'ok'), unclear = review.filter(i => i.status === 'unclear'), skipped = review.filter(i => i.status === 'skip');
   const chosen = ok.filter(i => i.on).length, queued = review.filter(i => i.q).length;
@@ -1878,9 +1899,9 @@ function renderReview() {
   h += ok.map(it => {
     const k = review.indexOf(it);
     return `<div class="rv${it.on ? '' : ' off'}" data-k="${k}"><input type="checkbox" data-f="on" ${it.on ? 'checked' : ''} aria-label="Include">
-      <div><div class="rf"><input class="inp" data-f="merchant" value="${esc(it.merchant)}" placeholder="Merchant"><select class="inp" data-f="type"><option value="expense"${it.type === 'expense' ? ' selected' : ''}>Expense</option><option value="income"${it.type === 'income' ? ' selected' : ''}>Income</option><option value="refund"${it.type === 'refund' ? ' selected' : ''}>Refund</option></select><select class="inp" data-f="cat">${categoryOptions(it.type, it.cat)}</select></div>
+      <div><div class="rf"><input class="inp" data-f="merchant" value="${esc(it.merchant)}" placeholder="Merchant"><select class="inp" data-f="type"><option value="expense"${it.type === 'expense' ? ' selected' : ''}>Expense</option><option value="income"${it.type === 'income' ? ' selected' : ''}>Income</option><option value="refund"${it.type === 'refund' ? ' selected' : ''}>Refund</option><option value="transfer"${it.type === 'transfer' ? ' selected' : ''}>Transfer</option></select><select class="inp" data-f="cat">${categoryOptions(it.type, it.cat)}</select></div>
         <div class="meta"><span>${esc(dfmt(parse(it.date), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</span>${it.bank ? `<span>${esc(it.bank)}</span>` : ''}${it.flags.map(f => `<span class="flag">${esc(f)}</span>`).join('')}</div></div>
-      <div class="am" style="color:${it.type === 'income' ? 'var(--inc)' : it.type === 'refund' ? 'var(--ref)' : 'var(--ink)'}">${it.type === 'expense' ? '−' : '+'}${esc(money(it.amount, 2))}${it.oc ? `<small>${esc((+it.oa).toFixed(2))} ${esc(it.oc)}${it.ownRate ? ` @ ${rateOf(it.oc)}` : ''}</small>` : ''}${it.note ? `<small>${esc(it.note)}</small>` : ''}</div>
+      <div class="am" style="color:${AMOUNT_STYLE[it.type][0]}">${AMOUNT_STYLE[it.type][1]}${esc(money(it.amount, 2))}${it.oc ? `<small>${esc((+it.oa).toFixed(2))} ${esc(it.oc)}${it.ownRate ? ` @ ${rateOf(it.oc)}` : ''}</small>` : ''}${it.note ? `<small>${esc(it.note)}</small>` : ''}</div>
       <details><summary>Original Message</summary><pre>${esc(it.raw)}</pre></details></div>`;
   }).join('');
   if (unclear.length) h += `<details class="skipl" open><summary>${unclear.length} Message${unclear.length > 1 ? 's' : ''} Orbit Couldn’t Read (Add These by Hand)</summary>${unclear.map(i => `<div>${esc(i.why)}: ${esc(i.raw)}</div>`).join('')}</details>`;
@@ -2027,7 +2048,7 @@ function bindEvents() {
   $('#fCur').addEventListener('change', () => { updateConversion(); updateBasicField(); });
   $('#fAmt').addEventListener('input', () => { updateConversion(); updateBasicField(); });
   $('#fDate').addEventListener('change', updateBasicField);
-  $('#fMer').addEventListener('change', e => { const m = e.target.value.trim().toLowerCase(), last = TX.find(t => t.merchant.toLowerCase() === m && (t.type === 'income') === (txType === 'income')); if (last) { fillCats(last.cat); updateBasicField(); } });
+  $('#fMer').addEventListener('change', e => { const m = e.target.value.trim().toLowerCase(), last = TX.find(t => t.merchant.toLowerCase() === m && typeGroup(t.type) === typeGroup(txType)); if (last) { fillCats(last.cat); updateBasicField(); } });
   $('#fSave').onclick = saveTx;
   $('#fCancel').onclick = () => { $('#txM').hidden = true; };
   $('#fDel').onclick = () => { const t = editing; $('#txM').hidden = true; if (t) removeTxs([t]); };
