@@ -147,7 +147,7 @@ input[type=checkbox] { width: 17px; height: 17px; flex: none; margin: 0; accent-
 .custom label { display: grid; gap: 4px; font-size: 12px; color: var(--mut) }
 
 /* ---------- KPIs ---------- */
-.kpis { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 12px }
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px }
 .kpi .k { display: flex; align-items: center; gap: 8px; color: var(--mut); font-size: 13px; font-weight: 500 }
 .kpi .v { margin: 10px 0 8px; font-weight: 600; font-size: clamp(22px, 2.6vw, 30px); line-height: 1.15; letter-spacing: -.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .kpi small { display: block; margin-top: 2px; color: var(--dim); font-size: 12px }
@@ -324,11 +324,9 @@ tfoot td { color: var(--mut); font-weight: 600; background: none; border-top: 1p
 
 /* ---------- Responsive ---------- */
 @media (hover: none) { .ra { opacity: 1 } }
-@media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, minmax(0,1fr)) } }
 @media (max-width: 960px) { .grid2 { grid-template-columns: minmax(0,1fr) } }
 @media (max-width: 820px) {
   .kpis { grid-template-columns: repeat(2, minmax(0,1fr)) }
-  .kpis > .kpi:last-child { grid-column: 1/-1 }
 }
 @media (max-width: 600px) {
   kbd, .lg, .mb, .rfc { display: none }
@@ -591,7 +589,7 @@ function toast(msg, action, fn) {
    2. Constants
    ===================================================================== */
 const EXP = [['Groceries', '#60a5fa'], ['Dining', '#fb923c'], ['Transport', '#facc15'], ['Shopping', '#c084fc'], ['Bills & Utilities', '#22d3ee'], ['Housing', '#818cf8'], ['Subscriptions', '#f472b6'], ['Health', '#34d399'], ['Entertainment', '#fda4af'], ['Travel', '#2dd4bf'], ['Education', '#93c5fd'], ['Gifts', '#fdba74'], ['Cash', '#d4d4d8'], ['Transfers', '#94a3b8'], ['Other', '#a1a1b5']];
-const INC = [['Salary', '#34d399'], ['Freelance', '#22d3ee'], ['Investments', '#93c5fd'], ['Cashback', '#f9a8d4'], ['Transfers In', '#94a3b8'], ['Other Income', '#a1a1b5']];
+const INC = [['Salary', '#34d399'], ['Freelance', '#22d3ee'], ['Investments', '#93c5fd'], ['Dividends', '#a3e635'], ['Cashback', '#f9a8d4'], ['Transfers In', '#94a3b8'], ['Other Income', '#a1a1b5']];
 /** Category names used by earlier versions → current names. */
 const CAT_RENAME = { 'Bills & utilities': 'Bills & Utilities', 'Other income': 'Other Income', 'Transfers in': 'Transfers In' };
 const COLORS = Object.fromEntries([...EXP, ...INC]);
@@ -723,6 +721,11 @@ function catTotals(s, e) {
     m[t.cat] = (m[t.cat] || 0) + (t.type === 'refund' ? -t.amount : t.amount);
   }
   return m;
+}
+function dividendStats(s, e) {
+  let v = 0, n = 0;
+  for (const t of TX) if (t.type === 'income' && t.cat === 'Dividends' && inRange(t, s, e)) { v += t.amount; n++; }
+  return { v, n };
 }
 const totalBudget = () => Object.values(settings().budgets).reduce((a, b) => a + (+b || 0), 0);
 
@@ -1082,13 +1085,15 @@ function renderKpis() {
     { l: 'Spent', col: 'var(--exp)', v: c.sp, pv: p.sp, good: false, sub: `about ${money(c.sp / days)} a day` },
     { l: 'Income', col: 'var(--inc)', v: c.inc, pv: p.inc, good: true, sub: `${c.n} transaction${c.n === 1 ? '' : 's'} in this period` },
     { l: 'Refunds', col: 'var(--ref)', v: c.rf, pv: p.rf, good: true, sub: `net spending ${money(c.ns)}` },
-    { l: 'Net (Total)', col: 'var(--ac)', v: c.net, pv: p.net, good: true, abs: true, sub: c.inc ? `${Math.round(c.net / c.inc * 100)}% of all income kept` : 'no income yet' },
   ];
+  const dv = dividendStats(P.s, P.cE), pdv = dividendStats(P.ps, P.pe), ytd = dividendStats(new Date(P.cE.getFullYear(), 0, 1), P.cE);
+  cards.push({ l: 'Dividends', col: COLORS.Dividends, v: dv.v, pv: pdv.v, good: true, sub: `${dv.n} payout${dv.n === 1 ? '' : 's'} in this period · ${money(ytd.v)} so far in ${P.cE.getFullYear()}` });
   if (salaryList().length) {
     const b = basicStats(P.s, P.cE), pb = basicStats(P.ps, P.pe);
     cards.push({ l: 'Net From Basic', col: '#60a5fa', v: b.nb, pv: pb.nb, good: true, abs: true,
       sub: !b.basic ? 'no salary received in this period yet' : b.nb >= 0 ? `basic ${money(b.basic)} covered everything · ${money(b.allow)} of allowances untouched` : `${money(-b.nb)} came out of allowances` });
   } else cards.push({ l: 'Net From Basic', col: '#60a5fa', v: null });
+  cards.push({ l: 'Net (Total)', col: 'var(--ac)', v: c.net, pv: p.net, good: true, abs: true, sub: c.inc ? `${Math.round(c.net / c.inc * 100)}% of all income kept` : 'no income yet' });
   $('#kpis').innerHTML = cards.map(k => {
     const head = `<div class="k"><span class="dot" style="background:${k.col}"></span>${k.l}</div>`;
     if (k.v == null) return `<div class="card kpi">${head}<div class="v" style="color:var(--dim)">–</div><small>Split your salary into basic and allowances to see this. <button class="lnk" id="salGo">Add Breakdown</button></small></div>`;
@@ -1665,8 +1670,9 @@ function findAmounts(text) {
 const SKIP_RE = /(otp|one[- ]time|verification code|passcode|رمز التحقق|رمز التفعيل|كلمة المرور المؤقتة|لا تشارك|do not share|declined|rejected|مرفوضة|رفض|insufficient|غير كاف|failed|فشل|لم تتم)/i;
 const XFER_RE = /(transfer|حوالة|تحويل)/i;
 const CASHBACK_RE = /cash ?back|كاش ?باك|استرداد نقدي|مكافأة نقدية/i;
+const DIVIDEND_RE = /\bDIV\b|dividend|توزيع(?:ات)? (?:ال)?أرباح|أرباح نقدية|ارباح نقدية/i;
 function smsType(text) {
-  if (CASHBACK_RE.test(text)) return 'income';   // checked first: Arabic cashback wording also contains the word for refund
+  if (CASHBACK_RE.test(text) || DIVIDEND_RE.test(text)) return 'income';   // checked first: Arabic cashback wording also contains the word for refund
   if (/(refund|reversal|reversed|returned|chargeback|استرداد|مسترد|استرجاع|عكس|إلغاء عملية)/i.test(text)) return 'refund';
   if (/(salary|راتب|payroll)/i.test(text)) return 'income';
   if (/(incoming|received|credited|credit transfer|deposit|cash ?back|واردة|وارد|إيداع|ايداع|استلام|اضافة|إضافة|تحويل لحسابك)/i.test(text) && !/(outgoing|صادرة|صادر|debited|خصم)/i.test(text)) return 'income';
@@ -1704,6 +1710,7 @@ function guessCategory(type, merchant, text, amount = 0) {
   const m = merchant.toLowerCase();
   if (m) { const prev = realList().find(t => t.merchant.toLowerCase() === m && (t.type === 'income') === (type === 'income')); if (prev) return prev.cat; }   // learn from your own past choices
   if (type === 'income' && CASHBACK_RE.test(text)) return 'Cashback';
+  if (type === 'income' && DIVIDEND_RE.test(text)) return 'Dividends';
   if (type === 'income') return looksLikeSalary(text, merchant, amount) ? 'Salary' : XFER_RE.test(text) ? 'Transfers In' : 'Other Income';
   if (/atm|صراف|سحب نقدي|cash withdrawal/i.test(text)) return 'Cash';
   for (const [re, c] of MERCHANT_CATS) if (re.test(merchant)) return c;
@@ -1712,6 +1719,9 @@ function guessCategory(type, merchant, text, amount = 0) {
   return 'Other';
 }
 function smsMerchant(type, text) {
+  const div = text.match(/\bDIV\b\s+to\s+AC\s*-?\s*([^\n]+)/i);   // broker format: "DIV to AC-<company> <quarter>"
+  if (div) return div[1].replace(/\s*(الربع|النصف|Q[1-4]\b|quarter|half|\d{4}).*$/i, '').trim().slice(0, 60) || 'Dividend';
+  if (DIVIDEND_RE.test(text) && !/(?:من|from)\s*[:：]/i.test(text)) return 'Dividend';
   const labels = type === 'income' ? ['من', 'from', 'المرسل', 'sender', 'by'] : ['لدى', 'عند', 'at', 'merchant', 'التاجر', 'المتجر', 'إلى', 'الى', 'to', 'beneficiary', 'المستفيد', 'in'];
   const unusable = v => !v || v.length < 2 || /^[\d*\sx#\-:.]+$/i.test(v) || /^(\*|x)\d+/i.test(v) || /^sa\d{10,}/i.test(v) || /^(card|بطاقة|account|حساب)\b/i.test(v);
   const trim = v => v.split(/\s+(?:on|using|with|via|for|from|card|في|بتاريخ|بواسطة|بطاقة|عبر|رصيد|balance)\b|[;؛،,]|\s{2,}|\.(?:\s|$)/i)[0].replace(/^[\s:：\-]+|[\s:：\-*]+$/g, '').slice(0, 60);
