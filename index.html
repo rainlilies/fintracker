@@ -591,7 +591,7 @@ function toast(msg, action, fn) {
    2. Constants
    ===================================================================== */
 const EXP = [['Groceries', '#60a5fa'], ['Dining', '#fb923c'], ['Transport', '#facc15'], ['Shopping', '#c084fc'], ['Bills & Utilities', '#22d3ee'], ['Housing', '#818cf8'], ['Subscriptions', '#f472b6'], ['Health', '#34d399'], ['Entertainment', '#fda4af'], ['Travel', '#2dd4bf'], ['Education', '#93c5fd'], ['Gifts', '#fdba74'], ['Cash', '#d4d4d8'], ['Transfers', '#94a3b8'], ['Other', '#a1a1b5']];
-const INC = [['Salary', '#34d399'], ['Freelance', '#22d3ee'], ['Investments', '#93c5fd'], ['Transfers In', '#94a3b8'], ['Other Income', '#a1a1b5']];
+const INC = [['Salary', '#34d399'], ['Freelance', '#22d3ee'], ['Investments', '#93c5fd'], ['Cashback', '#f9a8d4'], ['Transfers In', '#94a3b8'], ['Other Income', '#a1a1b5']];
 /** Category names used by earlier versions → current names. */
 const CAT_RENAME = { 'Bills & utilities': 'Bills & Utilities', 'Other income': 'Other Income', 'Transfers in': 'Transfers In' };
 const COLORS = Object.fromEntries([...EXP, ...INC]);
@@ -1664,7 +1664,9 @@ function findAmounts(text) {
 }
 const SKIP_RE = /(otp|one[- ]time|verification code|passcode|رمز التحقق|رمز التفعيل|كلمة المرور المؤقتة|لا تشارك|do not share|declined|rejected|مرفوضة|رفض|insufficient|غير كاف|failed|فشل|لم تتم)/i;
 const XFER_RE = /(transfer|حوالة|تحويل)/i;
+const CASHBACK_RE = /cash ?back|كاش ?باك|استرداد نقدي|مكافأة نقدية/i;
 function smsType(text) {
+  if (CASHBACK_RE.test(text)) return 'income';   // checked first: Arabic cashback wording also contains the word for refund
   if (/(refund|reversal|reversed|returned|chargeback|استرداد|مسترد|استرجاع|عكس|إلغاء عملية)/i.test(text)) return 'refund';
   if (/(salary|راتب|payroll)/i.test(text)) return 'income';
   if (/(incoming|received|credited|credit transfer|deposit|cash ?back|واردة|وارد|إيداع|ايداع|استلام|اضافة|إضافة|تحويل لحسابك)/i.test(text) && !/(outgoing|صادرة|صادر|debited|خصم)/i.test(text)) return 'income';
@@ -1701,6 +1703,7 @@ function looksLikeSalary(text, merchant, amount) {
 function guessCategory(type, merchant, text, amount = 0) {
   const m = merchant.toLowerCase();
   if (m) { const prev = realList().find(t => t.merchant.toLowerCase() === m && (t.type === 'income') === (type === 'income')); if (prev) return prev.cat; }   // learn from your own past choices
+  if (type === 'income' && CASHBACK_RE.test(text)) return 'Cashback';
   if (type === 'income') return looksLikeSalary(text, merchant, amount) ? 'Salary' : XFER_RE.test(text) ? 'Transfers In' : 'Other Income';
   if (/atm|صراف|سحب نقدي|cash withdrawal/i.test(text)) return 'Cash';
   for (const [re, c] of MERCHANT_CATS) if (re.test(merchant)) return c;
@@ -1716,6 +1719,7 @@ function smsMerchant(type, text) {
     const m = text.match(new RegExp('(?:^|[\\s\\n;:،(])' + l + '\\s*[:：]?\\s*([^\\n]+)', 'i'));
     if (m) { const v = trim(m[1]); if (!unusable(v)) return v; }
   }
+  if (CASHBACK_RE.test(text)) return 'Cashback';
   if (/salary|راتب|payroll/i.test(text)) return 'Salary';
   if (/atm|صراف|سحب نقدي/i.test(text)) return 'ATM Withdrawal';
   if (XFER_RE.test(text)) return type === 'income' ? 'Incoming Transfer' : 'Outgoing Transfer';
