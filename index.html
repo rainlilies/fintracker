@@ -17,11 +17,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: quiet, precise, modern money tool; numbers lead, chrome recedes
-   IDEA: frosted instrument panel floating over a dim aurora
-   PICTURE: the spending-pace line (this period vs the previous one, budget, key dates) under the KPIs
-   COLOUR and TYPE: near-black ground, translucent glass cards, violet→blue signal, mint in, rose out, amber refunds; Geist
-   LAYOUT: sticky bar, page tabs, period controls, KPIs, pace chart, calendar, months, ledger, categories + insights */
 
 /* ---------- Tokens & Base ---------- */
 :root {
@@ -1679,7 +1674,7 @@ function findAmounts(text) {
   }
   return out.sort((a, b) => a.i - b.i);
 }
-const SECRET_RE = /(otp|one[- ]time|verification|passcode|activation code|security code|رمز التحقق|رمز التفعيل|رمز الدخول|رمز سري|كلمة المرور|لا تشارك|لاتشارك|do not share|don't share)/i;
+const SECRET_RE = /(\botp\b|one[- ]time (?:password|passcode|pin|code)|verification|passcode|activation code|security code|رمز التحقق|رمز التفعيل|رمز الدخول|رمز سري|كلمة المرور|لا تشارك|لاتشارك|do not share|don't share)/i;
 const DECLINED_RE = /(declined|rejected|مرفوضة|رفض|insufficient|غير كاف|failed|فشل|لم تتم)/i;
 /** Paying off a credit card (from either side): money moving between your own accounts, not new spending. */
 const CARD_PAY_RE = /(credit ?card|card bill|بطاقة ائتمان|البطاقة الائتمانية|بطاقتك الائتمانية|بطاقة الائتمان)[^\n]{0,50}(payment|repayment|paid|سداد|تسديد|دفعة)|(payment|repayment|سداد|تسديد|دفعة)[^\n]{0,50}(credit ?card|card bill|بطاقة ائتمان|البطاقة الائتمانية|بطاقتك الائتمانية|بطاقة الائتمان)/i;
@@ -1750,7 +1745,7 @@ function dividendCompany(text) {
 function smsMerchant(type, text) {
   if (CARD_PAY_RE.test(text)) return 'Credit Card Payment';
   if (DIVIDEND_RE.test(text)) return dividendCompany(text);
-  const labels = type === 'income' ? ['من', 'from', 'المرسل', 'sender', 'by'] : ['لدى', 'عند', 'at', 'merchant', 'التاجر', 'المتجر', 'إلى', 'الى', 'to', 'beneficiary', 'المستفيد', 'in'];
+  const labels = type === 'income' ? ['من', 'from', 'المرسل', 'sender', 'by'] : ['لدى', 'عند', 'at', 'merchant', 'التاجر', 'المتجر', 'service', 'الخدمة', 'biller', 'المفوتر', 'إلى', 'الى', 'to', 'beneficiary', 'المستفيد', 'in'];
   const unusable = v => !v || v.length < 2 || /^[\d*\sx#\-:.]+$/i.test(v) || /^(\*|x)\d+/i.test(v) || /^sa\d{10,}/i.test(v) || /^(card|بطاقة|account|حساب)\b/i.test(v);
   const trim = v => v.split(/\s+(?:on|using|with|via|for|from|card|في|بتاريخ|بواسطة|بطاقة|عبر|رصيد|balance)\b|[;؛،,]|\s{2,}|\.(?:\s|$)/i)[0].replace(/^[\s:：\-]+|[\s:：\-*]+$/g, '').slice(0, 60);
   for (const l of labels) {
