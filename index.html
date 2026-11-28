@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-
+  
 /* ---------- Tokens & Base ---------- */
 :root {
   color-scheme: dark;
@@ -508,12 +508,12 @@ tfoot td { color: var(--mut); font-weight: 600; background: none; border-top: 1p
         <br>Method: <code>POST</code>
         <br>Headers: <code>Authorization</code> = <code>Bearer</code> + space + your token, and <code>Accept</code> = <code>application/vnd.github+json</code>
         <br>Request Body: <i>JSON</i> → add a <i>Text</i> field named <code>body</code>. As its value type <code>[</code>, insert the <i>Shortcut Input</i> variable and tap it to pick <i>Sender</i>, type <code>]</code>, start a new line, then insert <i>Shortcut Input</i> again and pick <i>Content</i>.</li>
-      <li><b>Keep verification codes on your phone.</b> Above “Get Contents of URL”, add <i>Match Text</i>: text = <i>Shortcut Input → Content</i>, pattern <code>(?i)otp|verification|passcode|code|رمز|كلمة المرور|لا تشارك</code>. Then add <i>If</i> → <i>Matches</i> <i>has any value</i>, put <i>Stop This Shortcut</i> inside it, and keep “Get Contents of URL” below <i>End If</i>. Codes then never leave your iPhone; Orbit also deletes any that slip through.</li>
+      <li><b>Keep verification codes on your phone.</b> Above “Get Contents of URL”, add <i>Match Text</i>: text = <i>Shortcut Input → Content</i>, pattern <code>(?i)otp|verification|passcode|code|رمز|كلمة المرور|لا تشارك</code>. Then add <i>If</i> → <i>Matches</i> <i>has any value</i>, put <i>Stop This Shortcut</i> inside it, and keep “Get Contents of URL” below <i>End If</i>. Codes then never leave your iPhone. This filter is the only one: Orbit reads whatever the Shortcut sends.</li>
       <li><b>More banks:</b> add each bank as another sender in the same automation (or duplicate it).</li>
       <li><b>Add Orbit to your Home Screen:</b> open it in Safari → Share → Add to Home Screen. It opens full-screen like an app and checks for new SMS every time you open it.</li>
     </ol>
     <div class="acts start"><button class="btn" data-copy="url">Copy URL</button><button class="btn" data-copy="auth">Copy Authorization Value</button><button class="btn" data-copy="application/vnd.github+json">Copy Accept Value</button></div>
-    <p class="cm">The first time a bank message arrives, iPhone may ask once to allow the automation to connect to api.github.com. Tap <i>Always Allow</i>. OTPs, declined payments and balance alerts are skipped. Possible duplicates and transfers between your own accounts wait in the Inbox for one tap instead of counting twice.</p>
+    <p class="cm">The first time a bank message arrives, iPhone may ask once to allow the automation to connect to api.github.com. Tap <i>Always Allow</i>. Declined payments and balance alerts are skipped. Possible duplicates and transfers between your own accounts wait in the Inbox for one tap instead of counting twice.</p>
   </div>
   <div class="acts"><button class="btn" id="smsClose">Close</button></div>
 </div></div>
@@ -1674,7 +1674,6 @@ function findAmounts(text) {
   }
   return out.sort((a, b) => a.i - b.i);
 }
-const SECRET_RE = /(\botp\b|one[- ]time (?:password|passcode|pin|code)|verification|passcode|activation code|security code|رمز التحقق|رمز التفعيل|رمز الدخول|رمز سري|كلمة المرور|لا تشارك|لاتشارك|do not share|don't share)/i;
 const DECLINED_RE = /(declined|rejected|مرفوضة|رفض|insufficient|غير كاف|failed|فشل|لم تتم)/i;
 /** Paying off a credit card (from either side): money moving between your own accounts, not new spending. */
 const CARD_PAY_RE = /(credit ?card|card bill|بطاقة ائتمان|البطاقة الائتمانية|بطاقتك الائتمانية|بطاقة الائتمان)[^\n]{0,50}(payment|repayment|paid|سداد|تسديد|دفعة)|(payment|repayment|سداد|تسديد|دفعة)[^\n]{0,50}(credit ?card|card bill|بطاقة ائتمان|البطاقة الائتمانية|بطاقتك الائتمانية|بطاقة الائتمان)/i;
@@ -1777,7 +1776,6 @@ function smsDate(text, received) {
 /** Read one message → { status: 'ok' | 'skip' | 'unclear', ...transaction fields }. */
 function parseSms({ text, sender = '', received = null, key = '' }) {
   const base = { h: hashText(sender + '|' + text + '|' + key), raw: text, sender, recv: received ? iso(received) : '' };
-  if (SECRET_RE.test(text)) return { ...base, raw: '', status: 'skip', secret: true, why: 'Verification code (not stored)' };   // never keep codes, not even in the review list
   if (DECLINED_RE.test(text)) return { ...base, status: 'skip', why: 'Declined or failed' };
   const amounts = findAmounts(text);
   if (!amounts.length) return /(balance|رصيد)/i.test(text) ? { ...base, status: 'skip', why: 'Balance alert only' } : { ...base, status: 'unclear', why: 'No amount found' };
@@ -1829,7 +1827,7 @@ function flagItems(items) {
 const reviewItemFromTx = t => ({ h: t.h, raw: t.raw || '', sender: '', recv: t.date, status: 'ok', on: true, type: 'transfer', cat: 'Own Transfer', amount: t.amount, oc: t.oc, oa: t.oa, merchant: t.merchant, date: t.date, bank: t.bank, flags: [OWN_XFER] });
 function processComments(comments) {
   let added = 0;
-  const toReview = [], seenNow = {}, secretIds = [];
+  const toReview = [], seenNow = {};
   let cursor = ledger.cursor;
   for (const c of comments) {
     let text = normalizeDigits(c.body || '').trim(), sender = '';
@@ -1840,7 +1838,6 @@ function processComments(comments) {
     it.h = 'c' + c.id;
     seenNow[it.h] = iso(today());
     if (c.created_at > cursor) cursor = c.created_at;
-    if (it.secret) secretIds.push(c.id);
     if (it.status === 'skip' || ledger.txns['g' + c.id]) continue;
     if (it.status !== 'ok') { toReview.push(it); continue; }
     const real = realList();
@@ -1862,7 +1859,6 @@ function processComments(comments) {
     added++;
   }
   if (added) demoHidden = true;
-  for (const id of secretIds) ghApi(`/issues/comments/${id}`, { method: 'DELETE' }).catch(() => { /* retried on a later check if it fails */ });   // remove verification codes from GitHub
   commit({ o: 'seen', v: seenNow }, { o: 'cursor', v: cursor }, ...(toReview.length ? [{ o: 'revadd', v: toReview }] : []));
   updateBadge();
   render();
@@ -1900,7 +1896,7 @@ function renderReview() {
       <details><summary>Original Message</summary><pre>${esc(it.raw)}</pre></details></div>`;
   }).join('');
   if (unclear.length) h += `<details class="skipl" open><summary>${unclear.length} Message${unclear.length > 1 ? 's' : ''} Orbit Couldn’t Read (Add These by Hand)</summary>${unclear.map(i => `<div>${esc(i.why)}: ${esc(i.raw)}</div>`).join('')}</details>`;
-  if (skipped.length) h += `<details class="skipl"><summary>${skipped.length} Ignored (OTPs, Declined, Balance Alerts)</summary>${skipped.map(i => `<div>${esc(i.why)}: ${esc(i.raw)}</div>`).join('')}</details>`;
+  if (skipped.length) h += `<details class="skipl"><summary>${skipped.length} Ignored (Declined, Balance Alerts)</summary>${skipped.map(i => `<div>${esc(i.why)}: ${esc(i.raw)}</div>`).join('')}</details>`;
   $('#smsRev').innerHTML = h;
 }
 function loadMessages(raw) {
