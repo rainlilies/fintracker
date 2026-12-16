@@ -634,7 +634,7 @@ function cleanTx(t, id) {
   if (!(amount > 0) || !isIsoDate(date)) return null;
   const cat = String(t.cat || 'Other').slice(0, 40);
   const o = {
-    id: String(t.id || id), type: TYPES.includes(t.type) ? t.type : 'expense', amount, date,
+    id: String(t.id || id), type: t.type === 'expense' && /^\s*reverse transaction/i.test(t.raw || '') ? 'refund' : TYPES.includes(t.type) ? t.type : 'expense', amount, date,
     cat: CAT_RENAME[cat] || cat, merchant: String(t.merchant || '').slice(0, 80), note: String(t.note || '').slice(0, 200), ts: Number(t.ts) || 0,
   };
   if (/^[A-Z]{3}$/.test(t.oc || '') && t.oc !== 'SAR' && +t.oa > 0) { o.oc = t.oc; o.oa = +t.oa; }
@@ -715,7 +715,8 @@ function stats(s, e) {
     n++;
     if (t.type === 'income') inc += t.amount; else if (t.type === 'refund') rf += t.amount; else if (t.type === 'expense') sp += t.amount;   // transfers don't count
   }
-  return { inc, sp, rf, ns: sp - rf, net: inc - sp + rf, n };
+  const ns = sp - rf;   // spending is always after refunds
+  return { inc, sp: ns, rf, ns, net: inc - ns, n };
 }
 const inRange = (t, s, e) => t.date >= iso(s) && t.date <= iso(e);
 function catTotals(s, e) {
@@ -1088,7 +1089,7 @@ function renderKpis() {
   const cards = [
     { l: 'Spent', col: 'var(--exp)', v: c.sp, pv: p.sp, good: false, sub: `about ${money(c.sp / days)} a day` },
     { l: 'Income', col: 'var(--inc)', v: c.inc, pv: p.inc, good: true, sub: `${c.n} transaction${c.n === 1 ? '' : 's'} in this period` },
-    { l: 'Refunds', col: 'var(--ref)', v: c.rf, pv: p.rf, good: true, sub: `net spending ${money(c.ns)}` },
+    { l: 'Refunds', col: 'var(--ref)', v: c.rf, pv: p.rf, good: true, sub: 'already taken off Spent' },
   ];
   const dv = dividendStats(P.s, P.cE), pdv = dividendStats(P.ps, P.pe), ytd = dividendStats(new Date(P.cE.getFullYear(), 0, 1), P.cE);
   cards.push({ l: 'Dividends', col: COLORS.Dividends, v: dv.v, pv: pdv.v, good: true, sub: `${dv.n} payout${dv.n === 1 ? '' : 's'} in this period · ${money(ytd.v)} so far in ${P.cE.getFullYear()}` });
@@ -1196,8 +1197,7 @@ function zoomLevels() {
   return { lv: view.mode === 'year' || view.mode === 'ytd' ? lv.slice(0, 1) : lv, cur };
 }
 function renderHeat() {
-  const m = view.mode, T = iso(today()), selD = iso(view.anchor), exp = {};
-  for (const t of TX) if (t.type === 'expense') exp[t.date] = (exp[t.date] || 0) + t.amount;
+  const m = view.mode, T = iso(today()), selD = iso(view.anchor), exp = dayNet();
   const { lv, cur } = zoomLevels();
   $('#crumbs').innerHTML = (m === 'custom' ? '<b>Custom Range</b><i>·</i>' : '') + lv.map((o, i) => (i === cur ? `<b>${esc(o.l)}</b>` : `<button data-z="${i}">${esc(o.l)}</button>`)).join('<i>/</i>');
   $('#crumbs')._lv = lv;
@@ -1208,7 +1208,7 @@ function renderHeat() {
     $('#heatT').textContent = title;
     $('#heat').innerHTML = '<div class="cal y">' + vals.map(([s, v]) => {
       const mk = iso(s).slice(0, 7), kd = settings().dates.some(x => mkey(x.date) <= mk && mkey(x.end || x.date) >= mk);
-      return `<button class="hc${kd ? ' kdm' : ''}${s > today() ? ' fu' : ''}${mk === T.slice(0, 7) ? ' t' : ''}" data-mo="${iso(s)}" style="--a:${v ? (.08 + .7 * v / mx).toFixed(2) : '0.02'}"><span>${esc(dfmt(s, { month: 'short', year: vals.length > 12 ? '2-digit' : undefined }))}</span><small>${v ? esc(cmp(v)) : '–'}</small></button>`;
+      return `<button class="hc${kd ? ' kdm' : ''}${s > today() ? ' fu' : ''}${mk === T.slice(0, 7) ? ' t' : ''}" data-mo="${iso(s)}" style="--a:${v > 0 ? (.08 + .7 * v / mx).toFixed(2) : '0.02'}"><span>${esc(dfmt(s, { month: 'short', year: vals.length > 12 ? '2-digit' : undefined }))}</span><small>${v ? esc(cmp(v)) : '–'}</small></button>`;
     }).join('') + '</div>';
   };
   if (m === 'year' || m === 'ytd') {
@@ -1235,7 +1235,7 @@ function renderHeat() {
   for (let i = 0; i < (s.getDay() - settings().weekStart + 7) % 7; i++) h += '<div></div>';
   h += vals.map(([d, v]) => {
     const k = iso(d), kd = kdOn(k);
-    const style = `--a:${v ? (.1 + .75 * v / mx).toFixed(2) : '0.02'}${kd.length ? ';--kc:' + (kd[0].c || KCOL[0]) : ''}`;
+    const style = `--a:${v > 0 ? (.1 + .75 * v / mx).toFixed(2) : '0.02'}${kd.length ? ';--kc:' + (kd[0].c || KCOL[0]) : ''}`;
     const title = `${dfmt(d, { day: 'numeric', month: 'short' })}: ${money(v)}${kd.map(x => ' · ' + x.title).join('')}`;
     return `<button class="hc${kd.length ? ' kdm' : ''}${k === T ? ' t' : ''}${m === 'day' && k === selD ? ' s' : ''}${d > today() ? ' fu' : ''}" data-day="${k}" style="${style}" title="${esc(title)}"><span>${d.getDate()}</span><small>${v ? esc(cmp(v)) : ''}</small></button>`;
   }).join('');
@@ -1264,7 +1264,7 @@ function renderMonths() {
   const head = `<thead><tr><th>Month <span style="color:var(--dim);font-weight:400">· SAR</span></th><th class="mb"></th><th>Income</th><th>Spent</th><th class="rfc">Refunds</th><th>Net</th>${hasSal ? '<th title="Basic salary minus net spending">From Basic</th>' : ''}<th>Kept</th></tr></thead>`;
   const body = rows.map(({ s, st, b }) => `<tr data-mo="${iso(s)}" class="${view.mode === 'month' && iso(s).slice(0, 7) === am ? 'on' : ''}${s > T ? ' fu' : ''}">
     <td>${esc(dfmt(s, { month: 'short' }))}</td>
-    <td class="mb"><div><i style="width:${(st.inc / mx * 100).toFixed(1)}%;background:var(--inc)"></i><i style="width:${(st.sp / mx * 100).toFixed(1)}%;background:var(--exp)"></i></div></td>
+    <td class="mb"><div><i style="width:${(st.inc / mx * 100).toFixed(1)}%;background:var(--inc)"></i><i style="width:${(Math.max(0, st.sp) / mx * 100).toFixed(1)}%;background:var(--exp)"></i></div></td>
     <td>${st.inc ? esc(numf(st.inc)) : '–'}</td><td>${st.sp ? esc(numf(st.sp)) : '–'}</td><td class="rfc">${st.rf ? esc(numf(st.rf)) : '–'}</td>
     <td class="${st.n ? (st.net >= 0 ? 'good' : 'bad') : ''}">${st.n ? signed(st.net) : '–'}</td>
     ${hasSal ? `<td class="${st.n ? (b.nb >= 0 ? 'good' : 'bad') : ''}">${st.n && b.known ? signed(b.nb) : '–'}</td>` : ''}
@@ -1332,9 +1332,20 @@ function renderCats() {
       <div class="cm">${total ? Math.round(Math.max(0, v) / total * 100) : 0}% of spending${P.future ? '' : ` · ${delta(v, p[k] || 0, false)} vs previous`}${bud ? ` · ${over ? '<span class="bad">over</span> ' : ''}${Math.round(v / bud * 100)}% of ${esc(money(bud))} budget` : ''}</div></button>`;
   }).join('') : '<p class="empty">No spending in this period.</p>';
 }
+/** Drop charges that were later refunded in full (e.g. a released Uber hold). */
+function unreversed(ex) {
+  const left = [...ex];
+  for (const r of TX) {
+    if (r.type !== 'refund') continue;
+    const i = left.findIndex(t => Math.abs(t.amount - r.amount) < 0.01 && (t.merchant || '').toLowerCase() === (r.merchant || '').toLowerCase() && t.date <= r.date && diff(parse(t.date), parse(r.date)) >= -7 && diff(parse(t.date), parse(r.date)) <= 7);
+    if (i >= 0) left.splice(i, 1);
+  }
+  return left;
+}
+
 function renderIns() {
   const P = PI, c = stats(P.s, P.cE), days = Math.max(1, diff(P.s, P.cE) + 1), items = [];
-  const ex = TX.filter(t => t.type === 'expense' && inRange(t, P.s, P.cE));
+  const ex = unreversed(TX.filter(t => t.type === 'expense' && inRange(t, P.s, P.cE)));
   if (view.mode !== 'day') items.push(['Average Daily Spending', money(c.ns / days), `${days} day${days > 1 ? 's' : ''} counted`]);
   if (P.live && view.mode !== 'day' && view.mode !== 'ytd' && days < P.len) {
     const proj = c.ns / days * P.len, tb = totalBudget() * (view.mode === 'month' ? 1 : P.len / 30.4375);
@@ -1683,7 +1694,7 @@ const DIVIDEND_RE = /\bDIV\b|dividend|توزيع(?:ات)? (?:ال)?أرباح|أ
 function smsType(text) {
   if (CARD_PAY_RE.test(text)) return 'transfer';
   if (CASHBACK_RE.test(text) || DIVIDEND_RE.test(text)) return 'income';   // checked first: Arabic cashback wording also contains the word for refund
-  if (/(refund|reversal|reversed|returned|chargeback|استرداد|مسترد|استرجاع|عكس|إلغاء عملية)/i.test(text)) return 'refund';
+  if (/(refund|reversal|reversed|reverse transaction|returned|chargeback|استرداد|مسترد|استرجاع|عكس|إلغاء عملية)/i.test(text)) return 'refund';
   if (/(salary|راتب|payroll)/i.test(text)) return 'income';
   if (/(incoming|received|credited|credit transfer|deposit|cash ?back|واردة|وارد|إيداع|ايداع|استلام|اضافة|إضافة|تحويل لحسابك)/i.test(text) && !/(outgoing|صادرة|صادر|debited|خصم)/i.test(text)) return 'income';
   return 'expense';
@@ -1699,7 +1710,7 @@ function smsBank(sender, text) {
 const MERCHANT_CATS = [
   [/starbucks|ستاربكس|half ?million|dunkin|tim hortons|barns|بارنز|kudu|كودو|al ?baik|البيك|mcdonald|ماكدونالدز|burger|kfc|shawarm|شاورم|pizza|بيتزا|jahez|جاهز|hunger ?station|هنقرستيشن|keeta|كيتا|to ?you|the chefz|mrsool|مرسول|cafe|caf[eé]|coffee|قهوة|كوفي|مطعم|restaurant|bakery|مخبز/i, 'Dining'],
   [/panda|بنده|danube|الدانوب|tamimi|التميمي|carrefour|كارفور|lulu|لولو|othaim|العثيم|nana|نعناع|grocery|سوبرماركت|supermarket|تموينات|hyper/i, 'Groceries'],
-  [/uber|أوبر|careem|كريم|bolt|jeeny|aldrees|الدريس|petromin|بترومين|sasco|ساسكو|naft|نفط|fuel|وقود|محطة|parking|مواقف|saptco|سابتكو|metro|مترو/i, 'Transport'],
+  [/uber|\bubr\b|أوبر|careem|كريم|bolt|jeeny|aldrees|الدريس|petromin|بترومين|sasco|ساسكو|naft|نفط|fuel|وقود|محطة|parking|مواقف|saptco|سابتكو|metro|مترو/i, 'Transport'],
   [/netflix|نتفلكس|spotify|سبوتيفاي|apple\.com|itunes|icloud|youtube|يوتيوب|shahid|شاهد|osn|anghami|أنغامي|disney|chatgpt|openai|anthropic|claude|adobe|microsoft|google ?(one|storage)|amazon prime|starzplay/i, 'Subscriptions'],
   [/amazon|أمازون|noon|نون|shein|namshi|نمشي|jarir|جرير|ikea|ايكيا|extra|اكسترا|centrepoint|سنتربوينت|h&m|zara|زارا|nike|adidas|mall|مول/i, 'Shopping'],
   [/\bstc\b|mobily|موبايلي|zain|زين|electricity|الكهرباء|\bsec\b|nwc|المياه|water|sadad|سداد|فاتورة|bill/i, 'Bills & Utilities'],
